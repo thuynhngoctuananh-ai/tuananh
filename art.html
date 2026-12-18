@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>WebAR Nguyên Tố Dinh Dưỡng Cây Trồng Tây Nguyên</title>
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+  <style>
+    body { margin: 0; overflow: hidden; font-family: 'Segoe UI', Roboto, Arial, sans-serif; }
+    #scan-hint {
+      position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+      background: rgba(20, 14, 38, 0.85); color: #ffd54f; padding: 8px 18px;
+      border: 1px solid #f4c430; border-radius: 20px; font-size: 13px;
+      z-index: 999; white-space: nowrap; font-weight: 600;
+    }
+    #hud {
+      position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+      width: 92%; max-width: 440px; max-height: 46vh; overflow-y: auto;
+      background: rgba(18, 12, 34, 0.94); color: #fff;
+      border: 2px solid #f4c430; border-radius: 16px;
+      padding: 14px 16px; z-index: 999; display: none;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.55);
+    }
+    #hud-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; border-bottom: 1px solid rgba(244,196,48,0.35); padding-bottom: 6px; }
+    #hud-title { font-size: 18px; font-weight: 700; color: #ffd54f; }
+    #hud-group { font-size: 11.5px; background: #5e35b1; padding: 3px 10px; border-radius: 12px; font-weight: 600; }
+    .hud-section { font-size: 13px; line-height: 1.45; margin-bottom: 7px; color: #f3f3f3; }
+    .hud-label { color: #81c784; font-weight: 700; }
+    .hud-warn { color: #ffab91; font-weight: 700; }
+    .hud-tip { color: #4fc3f7; font-weight: 700; }
+    #btn-speak {
+      width: 100%; padding: 9px; margin-top: 6px; border: none; border-radius: 10px;
+      background: linear-gradient(90deg, #f4c430, #ffca28); color: #1a1033;
+      font-weight: 700; font-size: 14px; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="scan-hint">📷 Hướng camera vào thẻ nguyên tố để xem AR</div>
+
+  <div id="hud">
+    <div id="hud-header">
+      <span id="hud-title"></span>
+      <span id="hud-group"></span>
+    </div>
+    <div class="hud-section"><span class="hud-label">🌱 Cây trồng Tây Nguyên:</span> <span id="hud-crops"></span></div>
+    <div class="hud-section"><span class="hud-label">✨ Vai trò sinh lý:</span> <span id="hud-role"></span></div>
+    <div class="hud-section"><span class="hud-warn">⚠️ Dấu hiệu thiếu hụt:</span> <span id="hud-deficiency"></span></div>
+    <div class="hud-section"><span class="hud-tip">🌾 Lưu ý bón phân (Đất bazan):</span> <span id="hud-tip"></span></div>
+    <button id="btn-speak">🔊 Nghe thuyết minh chi tiết</button>
+  </div>
+
+  <a-scene
+    mindar-image="imageTargetSrc: ./targets.mind; filterMinCF: 0.0001; filterBeta: 0.001;"
+    color-space="sRGB"
+    renderer="colorManagement: true, physicallyCorrectLights"
+    vr-mode-ui="enabled: false"
+    device-orientation-permission-ui="enabled: false">
+
+    <a-assets id="ar-assets"></a-assets>
+    <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+
+    <script>
+      // THỨ TỰ KHỚP CHÍNH XÁC 17 TARGETS (Index 0 -> 16):
+      // 0-K, 1-C, 2-H, 3-O, 4-N, 5-P, 6-K, 7-Ca, 8-Mg, 9-S, 10-Fe, 11-Mn, 12-B, 13-Zn, 14-Cu, 15-Mo, 16-Cl
+      const ELEMENTS = [
+        {
+          // Index 0: 00_K
+          symbol: "K", name: "Kali", z: 19, mass: "39.098", group: "Đa lượng", color: "#ffd54f", shells: [2, 8, 8, 1],
+          icons: ["🍈 Sầu riêng", "☕ Cà phê", "🌶️ Hồ tiêu"],
+          crops: "Sầu riêng, Cà phê, Hồ tiêu, Bơ",
+          role: "Vận chuyển đường và tinh bột về trái; giúp sầu riêng lên cơm vàng, ngọt đậm, không sượng; hạt cà phê chắc nhân; tăng sức chịu hạn mùa khô Tây Nguyên.",
+          deficiency: "Mép lá già cháy vàng rồi khô nâu từ chóp lá vào trong; trái sầu riêng nhạt, dễ sượng cơm; hạt cà phê lép nhiều.",
+          tip: "Bón tăng cường giai đoạn nuôi trái và trước thu hoạch 30–45 ngày. Với sầu riêng ưu tiên Kali sunfat (K₂SO₄) để tránh ngộ độc Clo."
+        },
+        {
+          // Index 1: 1-C
+          symbol: "C", name: "Carbon", z: 6, mass: "12.011", group: "Phi khoáng", color: "#90a4ae", shells: [2, 4],
+          icons: ["☕ Cà phê", "🍈 Sầu riêng", "🥑 Bơ"],
+          crops: "Tất cả cây trồng Tây Nguyên",
+          role: "Tạo bộ khung hợp chất hữu cơ qua quang hợp; quyết định trực tiếp đến sinh khối, độ đặc cơm trái và năng suất hạt.",
+          deficiency: "Cây còi cọc, quang hợp kém khi tán lá quá rậm rạp, thiếu ánh sáng hoặc đất nghèo mùn hữu cơ.",
+          tip: "Tỉa cành tạo tán thông thoáng cho cà phê, sầu riêng; tăng cường bón phân hữu cơ hoai mục để bổ sung carbon hữu cơ cho đất bazan."
+        },
+        {
+          // Index 2: 2-H
+          symbol: "H", name: "Hydrogen", z: 1, mass: "1.008", group: "Phi khoáng", color: "#4fc3f7", shells: [1],
+          icons: ["☕ Cà phê", "🌶️ Hồ tiêu", "🌰 Mắc ca"],
+          crops: "Tất cả cây trồng Tây Nguyên",
+          role: "Thành phần cốt lõi của nước và mọi hợp chất hữu cơ; duy trì sức trương tế bào và quá trình trao đổi chất.",
+          deficiency: "Biểu hiện qua tình trạng thiếu nước mùa khô: lá héo rũ, rụng hoa và trái non hàng loạt.",
+          tip: "Áp dụng tưới tiết kiệm và tủ gốc bằng vỏ cà phê, rơm rạ trong mùa khô Tây Nguyên (tháng 1–4) để giữ ẩm."
+        },
+        {
+          // Index 3: 3-O
+          symbol: "O", name: "Oxygen", z: 8, mass: "15.999", group: "Phi khoáng", color: "#29b6f6", shells: [2, 6],
+          icons: ["🍈 Sầu riêng", "🌶️ Hồ tiêu", "🥑 Bơ"],
+          crops: "Sầu riêng, Hồ tiêu, Bơ (rất nhạy cảm úng rễ)",
+          role: "Cần thiết cho hô hấp tế bào và hô hấp bộ rễ để hút khoáng chất.",
+          deficiency: "Đất bí chặt, ngập úng mùa mưa khiến rễ thiếu oxy, thối đen, dẫn đến bệnh chết nhanh trên hồ tiêu và thối rễ sầu riêng.",
+          tip: "Đào rãnh thoát nước tốt vào mùa mưa Tây Nguyên; bổ sung phân hữu cơ, nấm Trichoderma giúp đất đỏ bazan tơi xốp."
+        },
+        {
+          // Index 4: 4-N
+          symbol: "N", name: "Đạm (Nitrogen)", z: 7, mass: "14.007", group: "Đa lượng", color: "#66bb6a", shells: [2, 5],
+          icons: ["☕ Cà phê", "🍈 Sầu riêng", "🥑 Bơ"],
+          crops: "Cà phê, Sầu riêng, Bơ, Mắc ca",
+          role: "Cấu tạo diệp lục và protein; kích thích bung cành, ra đọt non mạnh, phục hồi cây nhanh sau thu hoạch.",
+          deficiency: "Lá già chuyển vàng đồng đều từ dưới lên, cây còi cọc, ít cành dự trữ cho vụ sau.",
+          tip: "Chia nhỏ nhiều lần bón đầu và giữa mùa mưa để tránh rửa trôi. Ngưng bón đạm cao khi sầu riêng đang sổ nhụy để tránh đi đọt gây rụng trái."
+        },
+        {
+          // Index 5: 5-P
+          symbol: "P", name: "Lân (Phosphorus)", z: 15, mass: "30.974", group: "Đa lượng", color: "#ffa726", shells: [2, 8, 5],
+          icons: ["☕ Cà phê", "🌶️ Hồ tiêu", "🌰 Mắc ca"],
+          crops: "Cà phê, Hồ tiêu, Sầu riêng, Mắc ca",
+          role: "Phát triển bộ rễ tơ mạnh; cung cấp năng lượng (ATP); thúc đẩy phân hóa mầm hoa đồng loạt.",
+          deficiency: "Lá nhỏ, xanh đậm bất thường hoặc ánh tím ở gân/mép lá; rễ kém phát triển, hoa ra lác đác.",
+          tip: "Đất đỏ bazan Tây Nguyên thường chua và cố định lân mạnh, nên bón Lân nung chảy kết hợp phân hữu cơ vào đầu mùa mưa."
+        },
+        {
+          // Index 6: 6-K
+          symbol: "K", name: "Kali", z: 19, mass: "39.098", group: "Đa lượng", color: "#ffd54f", shells: [2, 8, 8, 1],
+          icons: ["🍈 Sầu riêng", "☕ Cà phê", "🌶️ Hồ tiêu"],
+          crops: "Sầu riêng, Cà phê, Hồ tiêu, Bơ",
+          role: "Vận chuyển đường và tinh bột về trái; giúp sầu riêng lên cơm vàng, ngọt đậm, không sượng; hạt cà phê chắc nhân; tăng sức chịu hạn mùa khô Tây Nguyên.",
+          deficiency: "Mép lá già cháy vàng rồi khô nâu từ chóp lá vào trong; trái sầu riêng nhạt, dễ sượng cơm; hạt cà phê lép nhiều.",
+          tip: "Bón tăng cường giai đoạn nuôi trái và trước thu hoạch 30–45 ngày. Với sầu riêng ưu tiên Kali sunfat (K₂SO₄) để tránh ngộ độc Clo."
+        },
+        {
+          // Index 7: 7-Ca
+          symbol: "Ca", name: "Canxi", z: 20, mass: "40.078", group: "Trung lượng", color: "#e0e0e0", shells: [2, 8, 8, 2],
+          icons: ["🍈 Sầu riêng", "🥑 Bơ", "🌰 Mắc ca"],
+          crops: "Sầu riêng, Bơ, Cà phê, Mắc ca",
+          role: "Làm cứng thành tế bào và vỏ trái; hạn chế nứt trái, thối đít trái; giúp hạ phèn, nâng pH đất đỏ bazan.",
+          deficiency: "Đọt non và lá non xoăn, cháy mép; trái sầu riêng, bơ dễ bị nứt vỏ và rụng khi gặp mưa bất chợt.",
+          tip: "Bón vôi nông nghiệp hoặc Dolomite đầu mùa mưa để nâng pH đất lên 5.5–6.5; phun bổ sung Canxi-Bo giai đoạn nuôi trái non."
+        },
+        {
+          // Index 8: 8-Mg
+          symbol: "Mg", name: "Magie", z: 12, mass: "24.305", group: "Trung lượng", color: "#26a69a", shells: [2, 8, 2],
+          icons: ["☕ Cà phê", "🥑 Bơ", "🍈 Sầu riêng"],
+          crops: "Cà phê, Sầu riêng, Bơ, Hồ tiêu",
+          role: "Là nhân trung tâm của phân tử diệp lục; giúp lá xanh dày, tăng cường quang hợp và vận chuyển lân.",
+          deficiency: "Lá già bị vàng giữa các gân lá tạo hình xương cá (gân vẫn xanh), sau đó rụng lá sớm.",
+          tip: "Đất bazan rửa trôi mạnh rất dễ thiếu Mg; bổ sung qua phân Dolomite hoặc Magie sunfat (MgSO₄) vào giữa mùa mưa."
+        },
+        {
+          // Index 9: 9-S
+          symbol: "S", name: "Lưu huỳnh", z: 16, mass: "32.06", group: "Trung lượng", color: "#ffee58", shells: [2, 8, 6],
+          icons: ["☕ Cà phê", "🍈 Sầu riêng", "🌶️ Hồ tiêu"],
+          crops: "Cà phê, Sầu riêng, Hồ tiêu",
+          role: "Tổng hợp axit amin và tinh dầu; quyết định hương thơm đặc trưng của cà phê, sầu riêng và độ cay thơm của hồ tiêu.",
+          deficiency: "Lá non chuyển màu vàng nhạt toàn bộ (khác với thiếu đạm là vàng lá già), cây chậm lớn.",
+          tip: "Bổ sung tự nhiên khi dùng phân đạm SA, Kali sunfat (K₂SO₄) hoặc phân NPK có bổ sung TE."
+        },
+        {
+          // Index 10: 10-Fe
+          symbol: "Fe", name: "Sắt", z: 26, mass: "55.845", group: "Vi lượng", color: "#ef5350", shells: [2, 8, 14, 2],
+          icons: ["🍈 Sầu riêng", "🥑 Bơ", "☕ Cà phê"],
+          crops: "Sầu riêng, Bơ, Cà phê",
+          role: "Xúc tác quá trình tổng hợp diệp lục và tham gia chuỗi hô hấp tế bào.",
+          deficiency: "Lá non bị vàng trắng rõ rệt trong khi các gân lá vẫn giữ màu xanh đậm (bệnh vàng lá gân xanh).",
+          tip: "Phun phân bón lá chứa Sắt dạng Chelate (Fe-EDTA) vào sáng sớm hoặc chiều mát để cây hấp thụ nhanh."
+        },
+        {
+          // Index 11: 11-Mn
+          symbol: "Mn", name: "Mangan", z: 25, mass: "54.938", group: "Vi lượng", color: "#ab47bc", shells: [2, 8, 13, 2],
+          icons: ["☕ Cà phê", "🌶️ Hồ tiêu", "🌰 Mắc ca"],
+          crops: "Cà phê, Hồ tiêu, Mắc ca",
+          role: "Hoạt hóa các enzyme quang hợp, giúp phân giải nước giải phóng oxy và hỗ trợ tổng hợp diệp lục.",
+          deficiency: "Xuất hiện các đốm vàng loang lổ giữa gân trên lá non, năng suất hạt giảm.",
+          tip: "Bổ sung qua phân bón lá vi lượng tổng hợp (TE) 2–3 lần/năm trong giai đoạn cây đang nuôi trái."
+        },
+        {
+          // Index 12: 12-B
+          symbol: "B", name: "Bo (Boron)", z: 5, mass: "10.81", group: "Vi lượng", color: "#ec407a", shells: [2, 3],
+          icons: ["☕ Cà phê", "🍈 Sầu riêng", "🌰 Mắc ca"],
+          crops: "Cà phê, Sầu riêng, Mắc ca, Hồ tiêu",
+          role: "Tăng sức sống hạt phấn, kéo dài ống phấn, tăng tỷ lệ đậu trái, chống rụng hoa và méo trái.",
+          deficiency: "Hoa rụng nhiều, tỷ lệ đậu trái thấp, trái sầu riêng bị méo hộc, đỉnh sinh trưởng dễ chết khô.",
+          tip: "Phun Canxi-Bo ngay trước khi hoa nở (giai đoạn mắt cua/búp hoa) và ngay sau khi đậu trái non."
+        },
+        {
+          // Index 13: 13-Zn
+          symbol: "Zn", name: "Kẽm", z: 30, mass: "65.38", group: "Vi lượng", color: "#5c6bc0", shells: [2, 8, 18, 2],
+          icons: ["☕ Cà phê", "🌶️ Hồ tiêu", "🥑 Bơ"],
+          crops: "Cà phê, Hồ tiêu, Bơ, Sầu riêng",
+          role: "Tổng hợp hormone sinh trưởng Auxin, giúp phát triển chồi non, mở rộng diện tích lá và tăng sức đề kháng.",
+          deficiency: "Hiện tượng lá nhỏ, hẹp, mọc thành chùm (chùn đọt), đốt cành ngắn lại rất dễ thấy trên cà phê.",
+          tip: "Phun kẽm Chelate hoặc kẽm sunfat nồng độ nhẹ vào đầu mùa mưa khi cây bắt đầu ra cơi đọt mới."
+        },
+        {
+          // Index 14: 14-Cu
+          symbol: "Cu", name: "Đồng", z: 29, mass: "63.546", group: "Vi lượng", color: "#ff7043", shells: [2, 8, 18, 1],
+          icons: ["🌶️ Hồ tiêu", "🍈 Sầu riêng", "☕ Cà phê"],
+          crops: "Hồ tiêu, Sầu riêng, Cà phê",
+          role: "Cấu tạo enzyme hô hấp và tạo chất lignin giúp thành tế bào cứng cáp, tăng đề kháng nấm bệnh mùa mưa.",
+          deficiency: "Đọt non héo rũ, lá non xoăn và có màu xanh nhạt, cây dễ nhiễm nấm thối rễ, nứt thân xì mủ.",
+          tip: "Các loại thuốc gốc Đồng (như Bordeaux, Đồng oxit) phun phòng nấm mùa mưa đồng thời cung cấp vi lượng Đồng cho cây."
+        },
+        {
+          // Index 15: 15-Mo
+          symbol: "Mo", name: "Molypden", z: 42, mass: "95.95", group: "Vi lượng", color: "#78909c", shells: [2, 8, 18, 13, 1],
+          icons: ["☕ Cà phê", "🌱 Cây họ đậu", "🌶️ Hồ tiêu"],
+          crops: "Cà phê, Hồ tiêu, Cây họ đậu che phủ đất",
+          role: "Thành phần enzyme khử Nitrat, giúp cây chuyển hóa phân đạm hiệu quả và hỗ trợ nốt sần cố định đạm.",
+          deficiency: "Lá bị xoăn mép hình cái muỗng, vàng loang lổ giống thiếu đạm dù đã bón phân đầy đủ.",
+          tip: "Đất chua Tây Nguyên làm giảm độ hữu dụng của Mo; cần giữ pH đất ổn định bằng vôi và bổ sung vi lượng TE."
+        },
+        {
+          // Index 16: 16-Cl
+          symbol: "Cl", name: "Clo (Chlorine)", z: 17, mass: "35.45", group: "Vi lượng", color: "#9ccc65", shells: [2, 8, 7],
+          icons: ["☕ Cà phê", "🌶️ Hồ tiêu"],
+          crops: "Cà phê, Hồ tiêu (lưu ý: Sầu riêng rất nhạy cảm với Clo)",
+          role: "Điều hòa đóng mở khí khổng, cân bằng áp suất thẩm thấu giúp cây giữ nước tốt hơn trong mùa khô.",
+          deficiency: "Hiếm gặp ngoài tự nhiên; nếu thiếu lá héo nhanh và đầu lá chuyển màu đồng.",
+          tip: "Cây chỉ cần lượng rất nhỏ. Không dùng phân Kali Clorua (KCl) liều cao cho sầu riêng vì dễ gây cháy lá và sượng cơm."
+        }
+      ];
+
+      // 1. Vẽ thẻ hình ảnh cây trồng nổi bên phải
+      function createCropCardCanvas(el, index) {
+        const canvas = document.createElement("canvas");
+        canvas.id = "crop-canvas-" + index;
+        canvas.width = 512;
+        canvas.height = 640;
+        const ctx = canvas.getContext("2d");
+
+        const grad = ctx.createLinearGradient(0, 0, 0, 640);
+        grad.addColorStop(0, "#1b3a2b");
+        grad.addColorStop(1, "#121024");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 512, 640);
+
+        ctx.strokeStyle = "#f4c430";
+        ctx.lineWidth = 14;
+        ctx.strokeRect(10, 10, 492, 620);
+
+        ctx.fillStyle = "#ffd54f";
+        ctx.font = "bold 34px Arial";
+        ctx.textAlign = "center";
+        ctx.fillText("CÂY TRỒNG TÂY NGUYÊN", 256, 70);
+
+        el.icons.forEach((item, i) => {
+          const y = 120 + i * 160;
+          ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
+          ctx.fillRect(36, y, 440, 130);
+          ctx.strokeStyle = "rgba(129, 199, 132, 0.6)";
+          ctx.lineWidth = 3;
+          ctx.strokeRect(36, y, 440, 130);
+
+          const parts = item.split(" ");
+          const emoji = parts[0];
+          const label = parts.slice(1).join(" ");
+
+          ctx.font = "68px Arial";
+          ctx.textAlign = "left";
+          ctx.fillText(emoji, 62, y + 88);
+
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "bold 40px Arial";
+          ctx.fillText(label, 165, y + 80);
+        });
+
+        return canvas;
+      }
+
+      // 2. Vẽ bảng thông tin chi tiết nổi bên dưới
+      function createInfoCanvas(el, index) {
+        const canvas = document.createElement("canvas");
+        canvas.id = "info-canvas-" + index;
+        canvas.width = 1024;
+        canvas.height = 520;
+        const ctx = canvas.getContext("2d");
+
+        ctx.fillStyle = "rgba(20, 13, 42, 0.94)";
+        ctx.fillRect(0, 0, 1024, 520);
+
+        ctx.strokeStyle = "#f4c430";
+        ctx.lineWidth = 14;
+        ctx.strokeRect(10, 10, 1004, 500);
+
+        ctx.fillStyle = el.color;
+        ctx.font = "bold 56px Arial";
+        ctx.fillText(`${el.z} • ${el.symbol} - ${el.name.toUpperCase()}`, 44, 86);
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 30px Arial";
+        ctx.fillText(`Nhóm: ${el.group}  |  M = ${el.mass}  |  Lớp e: (${el.shells.join(", ")})`, 44, 140);
+
+        ctx.strokeStyle = "rgba(244, 196, 48, 0.45)";
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(44, 166); ctx.lineTo(980, 166); ctx.stroke();
+
+        function drawWrappedText(prefix, text, colorPrefix, startY, maxLines) {
+          ctx.font = "bold 30px Arial";
+          ctx.fillStyle = colorPrefix;
+          ctx.fillText(prefix, 44, startY);
+          const prefixW = ctx.measureText(prefix + " ").width;
+
+          ctx.font = "29px Arial";
+          ctx.fillStyle = "#f1f1f1";
+          const words = text.split(" ");
+          let line = "", y = startY, lineCount = 0;
+          let x = 44 + prefixW;
+
+          for (let w of words) {
+            const test = line + w + " ";
+            const maxW = (lineCount === 0) ? (936 - prefixW) : 936;
+            if (ctx.measureText(test).width > maxW) {
+              ctx.fillText(line, x, y);
+              line = w + " ";
+              y += 40;
+              x = 44;
+              lineCount++;
+              if (lineCount >= maxLines) break;
+            } else {
+              line = test;
+            }
+          }
+          if (lineCount < maxLines) ctx.fillText(line, x, y);
+          return y + 48;
+        }
+
+        let nextY = drawWrappedText("Vai trò:", el.role, "#81c784", 215, 3);
+        drawWrappedText("Thiếu hụt:", el.deficiency, "#ffab91", nextY, 2);
+
+        return canvas;
+      }
+
+      // 3. Dựng mô hình nguyên tử Bohr 3D tự xoay
+      function createBohrAtom(el) {
+        const atom = document.createElement("a-entity");
+        atom.setAttribute("position", "-0.25 0.1 0.32");
+
+        const nucleus = document.createElement("a-sphere");
+        nucleus.setAttribute("radius", "0.08");
+        nucleus.setAttribute("color", el.color);
+        nucleus.setAttribute("material", "emissive: " + el.color + "; emissiveIntensity: 0.45");
+        atom.appendChild(nucleus);
+
+        el.shells.forEach((eCount, sIdx) => {
+          const radius = 0.14 + sIdx * 0.075;
+          const orbitGroup = document.createElement("a-entity");
+          orbitGroup.setAttribute("rotation", `${(sIdx % 2 === 0 ? 22 : -22)} ${sIdx * 18} 0`);
+
+          const ring = document.createElement("a-torus");
+          ring.setAttribute("radius", radius);
+          ring.setAttribute("radius-tubular", "0.004");
+          ring.setAttribute("color", "#ffffff");
+          ring.setAttribute("material", "opacity: 0.55; transparent: true");
+          orbitGroup.appendChild(ring);
+
+          const spinner = document.createElement("a-entity");
+          const speed = 3500 + sIdx * 1700;
+          spinner.setAttribute("animation", `property: rotation; to: 0 0 360; loop: true; dur: ${speed}; easing: linear`);
+
+          for (let i = 0; i < eCount; i++) {
+            const angle = (2 * Math.PI * i) / eCount;
+            const eSphere = document.createElement("a-sphere");
+            eSphere.setAttribute("radius", "0.02");
+            eSphere.setAttribute("color", "#ffd54f");
+            eSphere.setAttribute("material", "emissive: #ffd54f; emissiveIntensity: 0.85");
+            eSphere.setAttribute("position", `${(radius * Math.cos(angle)).toFixed(3)} ${(radius * Math.sin(angle)).toFixed(3)} 0`);
+            spinner.appendChild(eSphere);
+          }
+
+          orbitGroup.appendChild(spinner);
+          atom.appendChild(orbitGroup);
+        });
+        return atom;
+      }
+
+      const scene = document.querySelector("a-scene");
+      const assets = document.getElementById("ar-assets");
+      let activeElement = null;
+
+      ELEMENTS.forEach((el, idx) => {
+        assets.appendChild(createInfoCanvas(el, idx));
+        assets.appendChild(createCropCardCanvas(el, idx));
+
+        const target = document.createElement("a-entity");
+        target.setAttribute("mindar-image-target", `targetIndex: ${idx}`);
+
+        target.appendChild(createBohrAtom(el));
+
+        const cropPanel = document.createElement("a-plane");
+        cropPanel.setAttribute("src", `#crop-canvas-${idx}`);
+        cropPanel.setAttribute("width", "0.62");
+        cropPanel.setAttribute("height", "0.78");
+        cropPanel.setAttribute("position", "0.52 0.12 0.18");
+        target.appendChild(cropPanel);
+
+        const infoPanel = document.createElement("a-plane");
+        infoPanel.setAttribute("src", `#info-canvas-${idx}`);
+        infoPanel.setAttribute("width", "1.45");
+        infoPanel.setAttribute("height", "0.72");
+        infoPanel.setAttribute("position", "0 -0.82 0.08");
+        target.appendChild(infoPanel);
+
+        target.addEventListener("targetFound", () => {
+          activeElement = el;
+          document.getElementById("scan-hint").style.display = "none";
+          document.getElementById("hud").style.display = "block";
+          document.getElementById("hud-title").textContent = `${el.z} • ${el.name} (${el.symbol})`;
+          document.getElementById("hud-group").textContent = el.group;
+          document.getElementById("hud-crops").textContent = el.crops;
+          document.getElementById("hud-role").textContent = el.role;
+          document.getElementById("hud-deficiency").textContent = el.deficiency;
+          document.getElementById("hud-tip").textContent = el.tip;
+        });
+
+        target.addEventListener("targetLost", () => {
+          if (activeElement === el) {
+            document.getElementById("hud").style.display = "none";
+            document.getElementById("scan-hint").style.display = "block";
+          }
+        });
+
+        scene.appendChild(target);
+      });
+
+      document.getElementById("btn-speak").addEventListener("click", () => {
+        if (!activeElement) return;
+        window.speechSynthesis.cancel();
+        const text = `Nguyên tố ${activeElement.name}, ký hiệu ${activeElement.symbol}, thuộc nhóm ${activeElement.group}. Dùng cho ${activeElement.crops}. Vai trò: ${activeElement.role} Dấu hiệu thiếu hụt: ${activeElement.deficiency} Lưu ý bón phân: ${activeElement.tip}`;
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = "vi-VN";
+        utter.rate = 1.0;
+        window.speechSynthesis.speak(utter);
+      });
+    </script>
+  </a-scene>
+</body>
+</html>
